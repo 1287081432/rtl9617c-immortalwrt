@@ -776,11 +776,42 @@ jobs:
         # ⚠ sort 必须锁 LC_ALL=C（防止不同 locale 导致顺序与 md5 漂移）。
         H=$(LC_ALL=C grep -vE '^[[:space:]]*#|^[[:space:]]*$' /workdir/openwrt/.config \
             | LC_ALL=C sort | md5sum | cut -c1-16)
-        FEEDS_H=$(md5sum /workdir/openwrt/feeds.conf.default | cut -c1-12)
+        # 纳入 feeds 实际源码版本（git HEAD、submodule、*.index）与主树 HostBuild 包定义，
+        # 避免仅哈希 feeds.conf.default 导致上游宿主包更新后仍命中旧 hostpkg 并被 +6h 戳记跳过重编。
+        FEEDS_H=$(
+          {
+            md5sum /workdir/openwrt/feeds.conf.default
+            for d in /workdir/openwrt/feeds/*; do
+              [ -d "$d" ] || continue
+              name=$(basename "$d")
+              if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                printf 'git:%s:%s\n' "$name" "$(git -C "$d" rev-parse HEAD)"
+                git -C "$d" submodule status --recursive 2>/dev/null \
+                  | awk -v n="$name" '{gsub(/^[ +U-]/, "", $1); printf "sub:%s:%s:%s\n", n, $2, $1}'
+              fi
+            done
+            if ls /workdir/openwrt/feeds/*.index >/dev/null 2>&1; then
+              printf 'idx:%s\n' "$(LC_ALL=C sort /workdir/openwrt/feeds/*.index | md5sum | cut -d' ' -f1)"
+            fi
+            if [ -f /workdir/openwrt/include/host-build.mk ]; then
+              md5sum /workdir/openwrt/include/host-build.mk
+            fi
+            HOST_DIRS=$(grep -rlZ 'HostBuild' /workdir/openwrt/package 2>/dev/null \
+              | xargs -0r dirname | LC_ALL=C sort -u || true)
+            if [ -n "$HOST_DIRS" ]; then
+              while IFS= read -r dir; do
+                if [ -d "$dir" ]; then
+                  find "$dir" -type f ! -path '*/.*' -print0
+                fi
+              done <<< "$HOST_DIRS" | LC_ALL=C sort -z | xargs -0r md5sum
+            fi
+          } | LC_ALL=C sort | md5sum | cut -c1-16
+        )
         echo "hash=$H" >> "$GITHUB_OUTPUT"
+        echo "feeds_hash=$FEEDS_H" >> "$GITHUB_OUTPUT"
         echo "hostpkg_hash=${FEEDS_H}-${H}" >> "$GITHUB_OUTPUT"
         echo "下载缓存 key: dl-$H"
-        echo "hostpkg 缓存 key: hostpkg-v1-${{ steps.tc.outputs.fingerprint }}-${FEEDS_H}-${H}"
+        echo "hostpkg 缓存 key: hostpkg-v2-${{ steps.tc.outputs.fingerprint }}-${FEEDS_H}-${H}"
 
     - name: 恢复 hostpkg 宿主包缓存
       id: hostpkg_cache
@@ -790,9 +821,11 @@ jobs:
         path: |
           staging_dir/hostpkg
           build_dir/hostpkg
-        key: hostpkg-v1-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.hostpkg_hash }}
+        key: hostpkg-v2-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.feeds_hash }}-${{ steps.dlkey.outputs.hash }}
+        # 兜底仅限同一 feeds_hash（同版本 feeds 跨机型/配置复用），
+        # 上游 feeds 或主树 HostBuild 包更新时强制失效重建，避免被 +6h 戳记跳过。
         restore-keys: |
-          hostpkg-v1-${{ steps.tc.outputs.fingerprint }}-
+          hostpkg-v2-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.feeds_hash }}-
 
     - name: 恢复 ccache 缓存
       id: ccache_restore
@@ -815,6 +848,23 @@ jobs:
         restore-keys: |
           sccache-v1-${{ env.PROFILE }}-
           sccache-v1-
+
+    - name: 恢复下载目录缓存
+      id: dl_cache
+      uses: actions/cache/restore@v5
+      with:
+        # dl/ 里全是上游的源码 tar 包。命中时省下 make download 的 2~4 分钟
+        # （实测 2.1 / 4.3 分钟），网络差的时候更值。
+        #
+        # key 用「生效设置」的哈希：
+        #   · 上游 feeds 增删包（只影响注释行）不会让它变 → 命中率稳定
+        #   · 自己加减包 / 换目标 → key 变，重新下载并重建缓存
+        #   · 拆成 restore + save 两步，使 Save dl cache 在 Prune old Actions caches
+        #     之前完成，避免 Post 阶段写入新 dl 顶破 10 GB 配额挤掉 toolchain 缓存。
+        path: dl
+        key: dl-${{ steps.dlkey.outputs.hash }}
+        restore-keys: |
+          dl-
 
     - name: 修正缓存恢复出来的时间戳
       # 源码是本次刚 clone 的（mtime = 现在），而缓存里的戳记 mtime 是几天前。
@@ -928,30 +978,10 @@ jobs:
           echo "- 工具链指纹：\`${{ steps.tc.outputs.fingerprint }}\`"
           echo "- 工具链 (\`$KEY\`)：$STATE（tools 完成戳 ${TOOLS_STAMP} 个）"
           echo "- hostpkg 缓存：\`${{ steps.hostpkg_cache.outputs.cache-matched-key || '未命中' }}\`"
+          echo "- dl 缓存：\`${{ steps.dl_cache.outputs.cache-matched-key || '未命中' }}\`"
           echo "- ccache 缓存：\`${{ steps.ccache_restore.outputs.cache-matched-key || '未命中' }}\`"
           echo "- sccache 缓存：\`${{ steps.sccache_restore.outputs.cache-matched-key || '未命中' }}\`"
         } >> "$GITHUB_STEP_SUMMARY"
-
-    - name: 缓存下载目录
-      uses: actions/cache@v5
-      with:
-        # dl/ 里全是上游的源码 tar 包。命中时省下 make download 的 2~4 分钟
-        # （实测 2.1 / 4.3 分钟），网络差的时候更值。
-        #
-        # key 用「生效设置」的哈希：
-        #   · 上游 feeds 增删包（只影响注释行）不会让它变 → 命中率稳定
-        #   · 自己加减包 / 换目标 → key 变，重新下载并重建缓存
-        #   · 不会像「每次 run_id」那样把缓存堆爆（10 GB 限额）
-        # 用 actions/cache@v5（单步）而不是 restore/save 分离：
-        # miss 时它自己会在 job 结束时存，hit 时不动，不需要额外步骤。
-        path: dl
-        key: dl-${{ steps.dlkey.outputs.hash }}
-        # 换算法后旧 key（dl-<整个 .config 的 md5>）算出来对不上。
-        # 前缀 dl- 兜底能捞到同分支最近一条旧缓存：作用域只有「当前分支 + 默认分支」，
-        # 捞到的必然是同一套配置的 dl，最多差几个包，make download 会补齐。
-        # 所以换算法不用先删缓存：第一次命中旧 key，编完自动存成新 key。
-        restore-keys: |
-          dl-
 
     - name: Download package
       id: package
@@ -992,7 +1022,21 @@ jobs:
           export CCACHE_SLOPPINESS="time_macros,file_macro,include_file_mtime,locale"
           export SCCACHE_DIR=/workdir/openwrt/.sccache
           export SCCACHE_CACHE_SIZE="500M"
-          (staging_dir/host/bin/ccache -z 2>/dev/null || ccache -z 2>/dev/null) || true
+          (/workdir/openwrt/staging_dir/host/bin/ccache -z 2>/dev/null || ccache -z 2>/dev/null) || true
+          # 通过 EXIT trap 确保无论 make 成功或失败退出，都先打印统计并落盘停止 sccache daemon，
+          # 避免失败路径进入 Save sccache 时打包锁文件或不完整缓存（不覆盖 make 原始退出码）。
+          cleanup_caches() {
+            echo "=== ccache stats ==="
+            (/workdir/openwrt/staging_dir/host/bin/ccache -s 2>/dev/null || ccache -s 2>/dev/null) || true
+            if [ -x /workdir/openwrt/staging_dir/host/bin/sccache ]; then
+              echo "=== sccache stats ==="
+              SCCACHE_DIR=/workdir/openwrt/.sccache SCCACHE_SERVER_UDS=/workdir/openwrt/tmp/sccache.sock \
+                /workdir/openwrt/staging_dir/host/bin/sccache --show-stats 2>/dev/null || true
+              SCCACHE_DIR=/workdir/openwrt/.sccache SCCACHE_SERVER_UDS=/workdir/openwrt/tmp/sccache.sock \
+                /workdir/openwrt/staging_dir/host/bin/sccache --stop-server 2>/dev/null || true
+            fi
+          }
+          trap cleanup_caches EXIT
         fi
         # rtl9617c-pon-control 的 omci 子包使用带 musl target 的宿主 rustup cargo，
         # 显式固定 RTL9617C_CARGO 避免与预编译 staging_dir/host/bin/cargo 冲突
@@ -1004,18 +1048,6 @@ jobs:
         echo "$(nproc) thread compile"
         make -j$(nproc) || make -j1 || make -j1 V=s
         echo "status=success" >> "$GITHUB_OUTPUT"
-        # 打印 ccache / sccache 命中率统计并落盘停止 sccache daemon
-        if [ "${ENABLE_CCACHE}" = "true" ]; then
-          echo "=== ccache stats ==="
-          (staging_dir/host/bin/ccache -s 2>/dev/null || ccache -s 2>/dev/null) || true
-          if [ -x staging_dir/host/bin/sccache ]; then
-            echo "=== sccache stats ==="
-            SCCACHE_DIR=/workdir/openwrt/.sccache SCCACHE_SERVER_UDS=/workdir/openwrt/tmp/sccache.sock \
-              staging_dir/host/bin/sccache --show-stats 2>/dev/null || true
-            SCCACHE_DIR=/workdir/openwrt/.sccache SCCACHE_SERVER_UDS=/workdir/openwrt/tmp/sccache.sock \
-              staging_dir/host/bin/sccache --stop-server 2>/dev/null || true
-          fi
-        fi
         # 只认「设备选择」行：CONFIG_TARGET_DEVICE_<conf>_DEVICE_<profile>=y
         # 旧写法 '^CONFIG_TARGET.*DEVICE.*=y' 会把 CONFIG_TARGET_PER_DEVICE_ROOTFS=y 也匹配进来，
         # 被 sed 抠成 "ROOTFS"，DEVICE_NAME 变成两行 → $GITHUB_ENV 报 Invalid format '<机型>'，
@@ -1044,7 +1076,7 @@ jobs:
       #   而这里用的是 always()，于是会存出一个 key 为 `toolchain-` 的空缓存
       #   （实测 12880 字节、只有目录骨架），把分支的缓存命名空间污染掉。
       if: >-
-        always() && env.REUSE_TOOLCHAIN == 'true'
+        !cancelled() && env.REUSE_TOOLCHAIN == 'true'
         && steps.tc.outcome == 'success'
         && steps.tc.outputs.fingerprint != ''
         && steps.tc_cache.outputs.cache-hit != 'true'
@@ -1063,18 +1095,29 @@ jobs:
         steps.compile.outputs.status == 'success'
         && env.REUSE_TOOLCHAIN == 'true'
         && steps.tc.outputs.fingerprint != ''
-        && steps.dlkey.outputs.hostpkg_hash != ''
+        && steps.dlkey.outputs.feeds_hash != ''
+        && steps.dlkey.outputs.hash != ''
         && steps.hostpkg_cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: |
           staging_dir/hostpkg
           build_dir/hostpkg
-        key: hostpkg-v1-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.hostpkg_hash }}
+        key: hostpkg-v2-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.feeds_hash }}-${{ steps.dlkey.outputs.hash }}
+
+    - name: Save dl cache
+      if: >-
+        steps.compile.outputs.status == 'success'
+        && steps.dlkey.outputs.hash != ''
+        && steps.dl_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: dl
+        key: dl-${{ steps.dlkey.outputs.hash }}
 
     - name: Save ccache
       if: >-
-        always() && env.ENABLE_CCACHE == 'true'
+        !cancelled() && env.ENABLE_CCACHE == 'true'
         && steps.tc.outcome == 'success'
       uses: actions/cache/save@v5
       with:
@@ -1083,7 +1126,7 @@ jobs:
 
     - name: Save sccache
       if: >-
-        always() && env.ENABLE_CCACHE == 'true'
+        !cancelled() && env.ENABLE_CCACHE == 'true'
         && env.USE_RUST_PREBUILT == 'true'
         && steps.tc.outcome == 'success'
       uses: actions/cache/save@v5
@@ -1177,32 +1220,82 @@ jobs:
         done < /tmp/old-tags.txt
 
     - name: Prune old Actions caches
-      if: (!cancelled())
+      # 仅在编译成功（新缓存已保存完毕）后执行清理，避免失败/取消任务误删现有缓存
+      if: steps.compile.outputs.status == 'success'
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        CUR_TC_KEY: toolchain-v4-${{ steps.tc.outputs.fingerprint }}
+        CUR_HOSTPKG_KEY: hostpkg-v2-${{ steps.tc.outputs.fingerprint }}-${{ steps.dlkey.outputs.feeds_hash }}-${{ steps.dlkey.outputs.hash }}
+        CUR_DL_KEY: dl-${{ steps.dlkey.outputs.hash }}
+        CUR_CCACHE_KEY: ccache-v1-${{ env.PROFILE }}-${{ github.run_id }}
+        CUR_SCCACHE_KEY: sccache-v1-${{ env.PROFILE }}-${{ github.run_id }}
       run: |
         if ! gh api "repos/${{ github.repository }}/actions/caches?per_page=100" > /tmp/actions-caches.json; then
           echo "警告：读取 Actions 缓存列表失败，跳过自动清理"
           exit 0
         fi
         echo "当前 Actions 缓存列表："
-        jq -r '.actions_caches[] | "\(.id)\t\(.size_in_bytes)\t\(.created_at)\t\(.key)"' /tmp/actions-caches.json || true
-        # 每个前缀仅保留最新 1 条，防止滚雪球超过 10 GB 配额挤掉 toolchain 缓存
-        for prefix in \
-          "ccache-v1-${PROFILE}-" \
-          "sccache-v1-${PROFILE}-" \
-          "hostpkg-v1-" \
-          "toolchain-v4-" \
-          "dl-"
-        do
-          jq -r --arg p "$prefix" \
-            '.actions_caches | map(select(.key | startswith($p))) | sort_by(.created_at) | reverse | .[1:] | .[].id' \
+        jq -r '.actions_caches | sort_by(.last_accessed_at // .created_at) | reverse | .[] | "\(.id)\t\((.size_in_bytes/1048576)|floor)MB\t\(.last_accessed_at // .created_at)\t\(.key)"' /tmp/actions-caches.json || true
+
+        # 第 1 层：按前缀保留配额（按最近访问时间排序，不互删多机型/多配置缓存）
+        #   - 当前机型的滚动 run_id 缓存（ccache / sccache）：保留最新 1 条
+        #   - 共享 / 多配置缓存：toolchain-v4 留 2 条、hostpkg-v2 留 3 条、dl- 留 2 条
+        DELETED_IDS=""
+        prune_prefix() {
+          local prefix="$1"
+          local keep="$2"
+          jq -r --arg p "$prefix" --argjson k "$keep" \
+            '.actions_caches | map(select(.key | startswith($p))) | sort_by(.last_accessed_at // .created_at) | reverse | .[$k:] | .[].id' \
             /tmp/actions-caches.json > /tmp/old-caches.txt || true
           while IFS= read -r cid; do
             if [ -z "$cid" ]; then
               continue
             fi
-            echo "清理旧缓存 id=${cid} (prefix=${prefix})"
-            gh api -X DELETE "repos/${{ github.repository }}/actions/caches/${cid}" || true
+            echo "按前缀配额清理旧缓存 id=${cid} (prefix=${prefix}, keep=${keep})"
+            if gh api -X DELETE "repos/${{ github.repository }}/actions/caches/${cid}"; then
+              DELETED_IDS="${DELETED_IDS} ${cid}"
+            else
+              echo "警告：删除缓存 id=${cid} 失败，跳过"
+            fi
           done < /tmp/old-caches.txt
-        done
+        }
+
+        prune_prefix "ccache-v1-${PROFILE}-" 1
+        prune_prefix "sccache-v1-${PROFILE}-" 1
+        prune_prefix "toolchain-v4-" 2
+        prune_prefix "hostpkg-v2-" 3
+        prune_prefix "dl-" 2
+
+        # 第 2 层：总容量水位兜底（阈值 8 GiB，给下轮新缓存留足 ~2 GiB 缓冲，防触发 GitHub 10 GiB 驱逐误杀 toolchain-v4）
+        # 优先保护最新 1 条 toolchain-v4- 及本轮使用的缓存，对其余缓存按 last_accessed_at 从最旧起逐条淘汰。
+        LIMIT_BYTES=$((8 * 1024 * 1024 * 1024))
+        jq -r \
+          --arg del "$DELETED_IDS" \
+          --argjson limit "$LIMIT_BYTES" \
+          --arg k1 "$CUR_TC_KEY" --arg k2 "$CUR_HOSTPKG_KEY" --arg k3 "$CUR_DL_KEY" \
+          --arg k4 "$CUR_CCACHE_KEY" --arg k5 "$CUR_SCCACHE_KEY" '
+          ($del | split(" ") | map(select(length > 0) | tonumber)) as $deleted
+          | (.actions_caches | map(select(.id as $id | ($deleted | index($id)) == null))) as $rem
+          | ($rem | map(select(.key | startswith("toolchain-v4-"))) | sort_by(.last_accessed_at // .created_at) | reverse | (.[0] // {}).id) as $keep_tc_id
+          | ([$k1,$k2,$k3,$k4,$k5] | map(select(length > 0))) as $protected_keys
+          | ($rem | map(.size_in_bytes) | add // 0) as $total
+          | if $total <= $limit then empty else
+              ($rem
+                | map(select(.id != $keep_tc_id and (.key as $k | ($protected_keys | index($k)) == null)))
+                | sort_by(.last_accessed_at // .created_at)) as $cands
+              | reduce $cands[] as $c ({rem_bytes: $total, evict: []};
+                  if .rem_bytes > $limit then
+                    {rem_bytes: (.rem_bytes - $c.size_in_bytes), evict: (.evict + [$c])}
+                  else . end)
+              | .evict[]
+              | "\(.id)\t\((.size_in_bytes/1048576)|floor)MB\t\(.key)"
+            end
+        ' /tmp/actions-caches.json > /tmp/evict-caches.txt || true
+
+        while IFS=$'\t' read -r cid sz ckey; do
+          if [ -z "$cid" ]; then
+            continue
+          fi
+          echo "超 8 GiB 水位淘汰最久未用缓存 id=${cid} (${sz}) key=${ckey}"
+          gh api -X DELETE "repos/${{ github.repository }}/actions/caches/${cid}" || echo "警告：删除缓存 id=${cid} 失败，跳过"
+        done < /tmp/evict-caches.txt
