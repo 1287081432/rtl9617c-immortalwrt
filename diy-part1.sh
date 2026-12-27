@@ -13,10 +13,10 @@
 
 set -o pipefail
 
-# 是否注入 FTTR 组件（workflow_dispatch 的 rtl9617c_fttr 开关，默认开）
-ADD_FTTR="${ADD_FTTR:-true}"
-# 是否注入 FXS 电话组件（workflow_dispatch 的 rtl9617c_fxs 开关，默认开）
-ADD_FXS="${ADD_FXS:-true}"
+# 是否注入 FTTR 组件（个人定制：默认关，不使用 FTTR）
+ADD_FTTR="${ADD_FTTR:-false}"
+# 是否注入 FXS 电话组件（个人定制：默认关，不使用电话口）
+ADD_FXS="${ADD_FXS:-false}"
 
 echo "=========================================="
 echo "拉取可选插件 (diy-part1.sh - RTL9617C)"
@@ -204,6 +204,9 @@ clone() {  # clone <url> <dir> [branch]
 # ---------------------------------------------------------
 # FTTR feeds（设备：天邑 TYFZA1 / RTL9617C）
 #
+# 个人定制：ADD_FTTR=false 时整段跳过，不拉取 FTTR 相关 feed。
+# 需要 FTTR 时把 ADD_FTTR 设为 true 即可恢复以下全部内容。
+#
 # 1) fengUi/PonWRT-TYFZA1-FTTR：只保留 tyfza1-fttr-olt（当前默认关闭，
 #    留着方便切换）。它与下面两个包都会装 luci-app-fttr.json，不能同时开；
 #    其余 4 个目录要么不是独立 OpenWrt 包，要么与新 feed 同名，全部清掉。
@@ -211,6 +214,7 @@ clone() {  # clone <url> <dir> [branch]
 # 3) crysister/luci-app-rtl9617c-fttr @ package：配套 LuCI 控制中心
 # 这两个分支正是 crysister/rtl9617c-packages 里的子模块指向版本。
 # ---------------------------------------------------------
+if [ "$ADD_FTTR" = "true" ]; then
 FTTR_FEED="${GITHUB_WORKSPACE:-$PWD}/fttr-feed"
 if [ ! -d "$FTTR_FEED" ]; then
   if ! clone https://github.com/fengUi/PonWRT-TYFZA1-FTTR.git "$FTTR_FEED" main; then
@@ -268,12 +272,15 @@ else
   echo "::error::$FTTR_LUCI_FEED/Makefile 不存在"
   exit 1
 fi
+else
+  echo "⏭️ ADD_FTTR=false，跳过 FTTR feed 拉取"
+fi
 
 # ---------------------------------------------------------
 # 插件开关
 # 默认值可被环境变量覆盖（workflow_dispatch 的可选插件开关）
 # ---------------------------------------------------------
-ADD_ZEROTIER_LUCI="${ADD_ZEROTIER_LUCI:-true}"  # luci-app-zerotier（若上游 feeds 已用 immortalwrt/luci 则自动跳过防撞车）
+ADD_ZEROTIER_LUCI="${ADD_ZEROTIER_LUCI:-false}"  # 个人定制：默认关，不拉取 luci-app-zerotier
 
 ADD_PASSWALL2="${ADD_PASSWALL2:-false}"   # luci-app-passwall2
 ADD_OPENCLASH="${ADD_OPENCLASH:-false}"   # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
