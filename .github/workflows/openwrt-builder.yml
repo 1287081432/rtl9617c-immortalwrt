@@ -12,9 +12,9 @@
 name: Realtek Taurus ImmortalWrt Builder
 
 on:
-  # push:
-#   branches:
-#     - '**'
+  push:
+    branches:
+      - '**'
   repository_dispatch:
   workflow_dispatch:
     inputs:
@@ -106,7 +106,7 @@ on:
       extra_packages:
         description: '额外编译的 package（空格或逗号分隔，如 luci-app-ttyd kmod-usb-storage；插件请优先用上面的勾选项）'
         required: false
-        default: ''
+        default: 'zoneinfo-asia'
         type: string
       rtl9617c_pon:
         description: '9617c 组件：PON 控制套件（rtl9617c-pon-control + luci-app-rtl9617c-pon）'
@@ -364,7 +364,7 @@ jobs:
         OPT_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
         OPT_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
         OPT_WIREGUARD: ${{ github.event.inputs.wireguard || 'false' }}
-        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || '' }}
+        EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || 'zoneinfo-asia' }}
         OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
       run: |
         cd openwrt
