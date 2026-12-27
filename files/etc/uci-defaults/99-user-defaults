@@ -1,0 +1,47 @@
+#!/bin/sh
+# 99-user-defaults: 首次开机执行一次后自动删除（1287081432 定制）
+# 不含宽带账号/密码——刷机后在 LuCI 网络→接口→WAN 自行填写
+
+# LAN: 192.168.31.1/24
+uci set network.lan.proto='static'
+uci set network.lan.ipaddr='192.168.31.1'
+uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.ip6assign='60'
+
+# WAN: PON 光口 VLAN47 + PPPoE（账号密码刷机后自填）
+uci -q get network.wan >/dev/null 2>&1 || uci set network.wan=interface
+uci set network.wan.device='pon0.47'
+uci set network.wan.proto='pppoe'
+uci set network.wan.norelease='1'
+
+# 系统：网口命名 + 时区
+uci set system.@system[0].rtl9617c_netdev_names='1'
+uci set system.@system[0].zonename='Asia/Shanghai'
+uci set system.@system[0].timezone='CST-8'
+
+# DHCP 静态租约（5 台；命名 section 保证可重复执行）
+uci set dhcp.zc=host
+uci set dhcp.zc.name='ZC'
+uci set dhcp.zc.mac='74:56:3c:c5:de:85'
+uci set dhcp.zc.ip='192.168.31.167'
+uci set dhcp.zcnas=host
+uci set dhcp.zcnas.name='ZCNAS'
+uci set dhcp.zcnas.mac='e4:fd:45:a0:46:23'
+uci set dhcp.zcnas.ip='192.168.31.63'
+uci set dhcp.xiaomi14=host
+uci set dhcp.xiaomi14.name='Xiaomi-14-Ultra'
+uci set dhcp.xiaomi14.mac='9c:9e:d5:97:9d:73'
+uci set dhcp.xiaomi14.ip='192.168.31.99'
+uci set dhcp.redmi11t=host
+uci set dhcp.redmi11t.name='Redmi-Note-11T-Pro'
+uci set dhcp.redmi11t.mac='88:52:eb:43:87:af'
+uci set dhcp.redmi11t.ip='192.168.31.100'
+uci set dhcp.zcpad=host
+uci set dhcp.zcpad.name='ZCPAD'
+uci set dhcp.zcpad.mac='f0:fa:c7:b1:1c:33'
+uci set dhcp.zcpad.ip='192.168.31.151'
+
+uci commit network
+uci commit system
+uci commit dhcp
+exit 0
