@@ -784,7 +784,10 @@ jobs:
             for d in /workdir/openwrt/feeds/*; do
               [ -d "$d" ] || continue
               name=$(basename "$d")
-              if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+              # 仅哈希独立 git 仓库（feeds/*.tmp、feeds/base 等非 git 目录若用
+              # rev-parse --is-inside-work-tree 会向上穿透到主仓库 HEAD，导致每次
+              # 改主仓库驱动/DTS 都让 hostpkg-v2 误失效）。
+              if [ -e "$d/.git" ]; then
                 printf 'git:%s:%s\n' "$name" "$(git -C "$d" rev-parse HEAD)"
                 git -C "$d" submodule status --recursive 2>/dev/null \
                   | awk -v n="$name" '{gsub(/^[ +U-]/, "", $1); printf "sub:%s:%s:%s\n", n, $2, $1}'
@@ -1119,6 +1122,7 @@ jobs:
       if: >-
         !cancelled() && env.ENABLE_CCACHE == 'true'
         && steps.tc.outcome == 'success'
+        && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure')
       uses: actions/cache/save@v5
       with:
         path: .ccache
@@ -1129,6 +1133,7 @@ jobs:
         !cancelled() && env.ENABLE_CCACHE == 'true'
         && env.USE_RUST_PREBUILT == 'true'
         && steps.tc.outcome == 'success'
+        && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure')
       uses: actions/cache/save@v5
       with:
         path: .sccache
