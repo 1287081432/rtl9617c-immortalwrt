@@ -31,8 +31,9 @@ RTL9617C_FXS_PACKAGES := \
 	audio-support kmod-rtl9617c-fxs rtl9617c-fxs-tools
 
 # Cane/Pango FPGA boards extract top.bin from factory SquashFS via sqfscat.
-RTL9617C_TYFZA1_FPGA_PACKAGES := \
-	squashfs-tools-unsquashfs
+# 个人定制：本 fork 不使用 FTTR（B11），FPGA 解包工具（B12）不再随固件打包。
+#RTL9617C_TYFZA1_FPGA_PACKAGES := \
+#	squashfs-tools-unsquashfs
 
 define Device/youhua_pt1500_h10_2p5g
   DEVICE_VENDOR := Youhua
@@ -80,7 +81,7 @@ define Device/tianyi_tyfza1_2p5g
   DEVICE_VARIANT := 2.5G
   SUPPORTED_DEVICES := tianyi,tyfza1-2p5g
   DEVICE_DTS := rtl9617c-tianyi-tyfza1-2p5g
-  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES) $(RTL9617C_TYFZA1_FPGA_PACKAGES)
+  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES)
 endef
 TARGET_DEVICES += tianyi_tyfza1_2p5g
 
@@ -90,7 +91,7 @@ define Device/tianyi_tyfza1_4ge
   DEVICE_VARIANT := 4GE
   SUPPORTED_DEVICES := tianyi,tyfza1-4ge
   DEVICE_DTS := rtl9617c-tianyi-tyfza1-4ge
-  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES) $(RTL9617C_TYFZA1_FPGA_PACKAGES)
+  DEVICE_PACKAGES := $(RTL9617C_COMMON_PACKAGES) $(RTL9617C_WIFI_PACKAGES) $(RTL9617C_FXS_PACKAGES)
 endef
 TARGET_DEVICES += tianyi_tyfza1_4ge
 
