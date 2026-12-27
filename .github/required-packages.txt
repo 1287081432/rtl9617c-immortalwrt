@@ -31,7 +31,6 @@ kmod-nf-flow
 kmod-nft-offload
 kmod-nft-tproxy
 kmod-tun
-kmod-wireguard
 kmod-tcp-bbr
 
 # ---------------------------------------------------------------
@@ -52,11 +51,9 @@ ucode-mod-lua
 dnsmasq
 ip-full
 
-# 附加插件（仅 UPnP + 文件管理器）
+# 附加插件（仅 UPnP）
 luci-app-upnp
 luci-i18n-upnp-zh-cn
-luci-app-filebrowser
-luci-i18n-filebrowser-zh-cn
 kmod-nft-bridge
 
 # 调试工具（保留：iperf3 / ethtool / curl / htop / socat / conntrack / inet-diag）
