@@ -28,7 +28,7 @@ on:
       profile:
         description: '机型（常用机型直接选；all=全部机型）'
         required: true
-        default: 'youhua_pt1500_h10_2p5g'
+        default: 'tianyi_tyfza1_2p5g'
         type: choice
         options:
           # ---- taurus (RTL9617C / RTL9615C / RTL9607DM) ----
@@ -131,7 +131,7 @@ on:
       rtl9617c_iptv_v2:
         description: '9617c 组件：IPTV v2 融合套件（luci-app-rtl9617c-iptv-v2）'
         required: false
-        default: true
+        default: false
         type: boolean
       rtl9617c_multiwan:
         description: '9617c 组件：多宽带业务总控（luci-app-rtl9617c-multiwan）'
@@ -146,12 +146,12 @@ on:
       rtl9617c_fttr:
         description: '9617c 组件：FTTR 控制中心（仅天邑 TYFZA1 机型生效）'
         required: false
-        default: true
+        default: false
         type: boolean
       rtl9617c_fxs:
         description: '9617c 组件：FXS 电话口 / H.248（仅带电话口的机型生效）'
         required: false
-        default: true
+        default: false
         type: boolean
 
 # =========================================================
@@ -187,7 +187,7 @@ env:
 
   SOC: ${{ github.event.inputs.soc || 'taurus' }}
   # 机型：下拉选择优先，profile_custom 填了则覆盖（用于 all 之外的临时机型）
-  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'youhua_pt1500_h10_2p5g' }}
+  PROFILE: ${{ github.event.inputs.profile_custom || github.event.inputs.profile || 'tianyi_tyfza1_2p5g' }}
   CONFIG_NAME: ${{ github.event.inputs.config_file || 'auto' }}
 
   UPLOAD_BIN_DIR: false
@@ -275,8 +275,8 @@ jobs:
         ADD_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         ADD_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
         ADD_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
-        ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'true' }}
-        ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
+        ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'false' }}
+        ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'false' }}
       run: |
         [ -n "$FEEDS_CONF" ] && [ -e "$FEEDS_CONF" ] && mv "$FEEDS_CONF" openwrt/feeds.conf.default
         chmod +x "$DIY_P1_SH"
@@ -356,7 +356,7 @@ jobs:
         OPT_RTL9617C_PE: ${{ github.event.inputs.rtl9617c_pe || 'true' }}
         OPT_RTL9617C_QOS_V2: ${{ github.event.inputs.rtl9617c_qos_v2 || 'true' }}
         OPT_RTL9617C_QOS_V1: ${{ github.event.inputs.rtl9617c_qos_v1 || 'false' }}
-        OPT_RTL9617C_IPTV_V2: ${{ github.event.inputs.rtl9617c_iptv_v2 || 'true' }}
+        OPT_RTL9617C_IPTV_V2: ${{ github.event.inputs.rtl9617c_iptv_v2 || 'false' }}
         OPT_RTL9617C_MULTIWAN: ${{ github.event.inputs.rtl9617c_multiwan || 'false' }}
         OPT_RTL9617C_STATUS_TEMP: ${{ github.event.inputs.rtl9617c_status_temp || 'true' }}
         OPT_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
