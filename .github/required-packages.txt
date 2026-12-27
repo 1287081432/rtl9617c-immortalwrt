@@ -1,41 +1,41 @@
-# 本仓库（rtl9617c-immortalwrt）defconfig 之后必须为 =y 的包
+# 本仓库（wenzhi fork）defconfig 之后必须满足的包校验清单
 #
 # 语法：
 #   每行一个包名        → defconfig 后必须是 CONFIG_PACKAGE_<name>=y
-#   !name               → 必须**不**启用（防撞车）
+#   !name               → 必须**不**启用（防撞车 / 已裁剪）
 #   # 开头 / 空行        → 忽略
 #
-# RTL9617C 公共基础包 + frpc + zerotier
-
-# 注：RTL9617C 组件（PON / PE / QoS / IPTV / MultiWAN / 状态挂件）由
-#     workflow_dispatch 的 rtl9617c_* 开关选择，不写进本必选清单；
-#     选中项由「校验可选插件与额外包」步骤动态校验。
-#     rtw89/WFO、FXS 仍由机型 DEVICE_PACKAGES 按硬件能力自动并入。
+# 机型：tianyi_tyfza1_2p5g（天邑 TYFZA1 2.5G FPGA）
+# 定制：保留 PON/PE/QoS v2+DPI/状态温度/客户端流量列；关闭 FXS/FTTR/IPTV v2/MultiWAN
 
 # ---------------------------------------------------------------
-# for-zhangbin 插件组合
-luci-app-frpc
-frpc
-luci-app-zerotier
-zerotier
+# RTL9617C 专属组件（B1 PON / B2 PE / B4 QoS v2+DPI / B13 + C1 挂件）
+rtl9617c-pon-control
+luci-app-rtl9617c-pon
+luci-i18n-rtl9617c-pon-zh-cn
 
-# 硬件转发 / 隧道 / BBR 基础链路
+rtl9617c-pe-offload
+luci-app-rtl9617c-pe
+luci-i18n-rtl9617c-pe-zh-cn
+
+luci-app-rtl9617c-qos-v2
+luci-i18n-rtl9617c-qos-v2-zh-cn
+kmod-rtl9617c-dpi
+
+luci-app-rtl9617c-status-temp
+luci-app-rtl9617c-client-stats
+
+# ---------------------------------------------------------------
+# 硬件转发 / 隧道 / BBR
 kmod-nf-flow
 kmod-nft-offload
 kmod-nft-tproxy
+kmod-tun
 kmod-wireguard
 kmod-tcp-bbr
 
-# 防撞车：不启用 tailscale、Airoha 平台包及与 qos-v2 互斥的 qos v1
-!tailscale
-!luci-app-tailscale-community
-!luci-app-airoha-npu
-!luci-app-rtl9617c-qos
-
 # ---------------------------------------------------------------
-# 以下 80 个包从根目录 .config 自动合并（2026-12-06）
-# 作用：让「校验关键包」步骤覆盖 config 中实际启用的全部包。
-# ---------------------------------------------------------------
+# LuCI 与基础包
 luci
 uhttpd
 uhttpd-mod-ubus
@@ -51,77 +51,76 @@ ucode-mod-lua
 !dnsmasq_full_ipset
 dnsmasq
 ip-full
-luci-i18n-frpc-zh-cn
-luci-i18n-zerotier-zh-cn
+
+# 附加插件（仅 UPnP + 文件管理器）
 luci-app-upnp
 luci-i18n-upnp-zh-cn
+luci-app-filebrowser
+luci-i18n-filebrowser-zh-cn
 kmod-nft-bridge
-kmod-tun
-kmod-sched-cake
-mount-utils
+
+# 调试工具（保留：iperf3 / ethtool / curl / htop / socat / conntrack / inet-diag）
 iperf3
 ethtool
 curl
 htop
-mtr-nojson
 socat
 conntrack
+kmod-inet-diag
+
+# QoS v2 底层
 kmod-ifb
 kmod-sched-core
 kmod-sched-connmark
 kmod-sched-ctinfo
 kmod-nf-conntrack-netlink
-kmod-inet-diag
+kmod-dummy
+
+# D6：USB 网卡 / 手机 USB 共享
 kmod-usb-net
 kmod-usb-net-rndis
 kmod-usb-net-cdc-ncm
 kmod-usb-net-cdc-eem
+
+# D5：iptables-nft 基础 + ipset
 iptables-nft
 ip6tables-nft
-iptables-mod-conntrack-extra
-iptables-mod-ipopt
-iptables-mod-tproxy
-iptables-mod-socket
-ip6tables-mod-nat
-kmod-nft-socket
 kmod-nft-compat
-kmod-nft-queue
 kmod-ipt-ipset
-kmod-ipt-ipopt
-kmod-ipt-conntrack
-kmod-ipt-conntrack-extra
-kmod-ipt-tproxy
-kmod-ipt-nat
-kmod-ip6tables
-kmod-ipt-nat6
-kmod-dummy
-libopenssl-conf
-luci-app-filebrowser
-luci-i18n-filebrowser-zh-cn
 ipset
 nftables-json
-!docker
-!dockerd
-!luci-app-dockerman
-!luci-i18n-dockerman-zh-cn
-!docker-compose
+
+# 杂项库
+libopenssl-conf
 openwrt-keyring
 ca-bundle
 libatomic
 libstdcpp
 libpthread
 librt
-kmod-ovpn-backports
 
 # ---------------------------------------------------------------
-# 机型专属功能包（FXS 电话 / FTTR）由 diy-part1.sh 注入 image/Makefile 的
-# DEVICE_PACKAGES，只按机型生效，不放进全局必选清单；这里只保留互斥保护。
-# ---------------------------------------------------------------
+# 防撞车 / 本次已裁剪，必须保持未启用
+!tailscale
+!luci-app-tailscale-community
+!luci-app-airoha-npu
+!luci-app-rtl9617c-qos
+!luci-app-rtl9617c-iptv-v2
+!luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD
+!luci-app-rtl9617c-multiwan
+!luci-app-rtl9617c-pon-bridge
+!frpc
+!zerotier
+!kmod-sched-cake
+!kmod-ovpn-backports
+!mount-utils
+!mtr-nojson
+!luci-app-frpc
+!luci-app-zerotier
+!docker
+!dockerd
+!luci-app-dockerman
+!luci-i18n-dockerman-zh-cn
+!docker-compose
 !tyfza1-fttr-olt
 !rtl9617c-fxs-v90d
-
-# ---------------------------------------------------------------
-# IPTV v2 融合套件（rtl9617c feed: luci-app-rtl9617c-iptv-v2）
-# 注：主包由 workflow 的 rtl9617c_iptv_v2 开关选择；WITH_RTP2HTTPD 固定关闭。
-# ---------------------------------------------------------------
-!luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD
