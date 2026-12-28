@@ -6,7 +6,7 @@
 #   # 开头 / 空行        → 忽略
 #
 # 机型：tianyi_tyfza1_2p5g（天邑 TYFZA1 2.5G FPGA）
-# 定制：保留 PON/PE/QoS v2+DPI/状态温度/客户端流量列；关闭 FXS/FTTR/IPTV v2/MultiWAN
+# 定制：保留 PON/PE/QoS v2+DPI/状态温度/客户端流量列/USB 存储；关闭 FXS/FTTR/IPTV v2/MultiWAN/omcproxy
 
 # ---------------------------------------------------------------
 # RTL9617C 专属组件（B1 PON / B2 PE / B4 QoS v2+DPI / B13 + C1 挂件）
@@ -79,6 +79,19 @@ kmod-usb-net-rndis
 kmod-usb-net-cdc-ncm
 kmod-usb-net-cdc-eem
 
+# D6b：USB 存储（U盘/移动硬盘挂载）
+kmod-usb-storage
+kmod-usb-storage-uas
+kmod-scsi-core
+kmod-fs-vfat
+kmod-fs-exfat
+kmod-fs-ext4
+kmod-fs-ntfs3
+kmod-nls-base
+kmod-nls-utf8
+kmod-nls-cp936
+block-mount
+
 # D5：iptables-nft 基础 + ipset
 iptables-nft
 ip6tables-nft
@@ -104,6 +117,7 @@ librt
 !luci-app-rtl9617c-qos
 !luci-app-rtl9617c-iptv-v2
 !luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD
+!omcproxy
 !luci-app-rtl9617c-multiwan
 !luci-app-rtl9617c-pon-bridge
 !frpc

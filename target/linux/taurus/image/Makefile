@@ -19,10 +19,10 @@ define Device/Default
 	      pad-rootfs | append-metadata
 endef
 
-# Core RTL9617C platform packages (PON/PE hardware control & IPTV multicast proxy).
+# Core RTL9617C platform packages (PON/PE hardware control).
 # Optional LuCI apps, themes, translations, debug tools, and proxy kmods belong in .config.
 RTL9617C_COMMON_PACKAGES := \
-	omcproxy rtl9617c-pon-control rtl9617c-pe-offload
+	rtl9617c-pon-control rtl9617c-pe-offload
 
 RTL9617C_WIFI_PACKAGES := \
 	wpad-mbedtls kmod-rtw89-8852ce kmod-rtw89-8192xbe kmod-rtl9617c-wfo
