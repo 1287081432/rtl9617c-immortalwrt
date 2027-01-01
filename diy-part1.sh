@@ -391,8 +391,51 @@ if [ "$ADD_LUCKY" = "true" ]; then
 fi
 
 # ---------------------------------------------------------
+# LuCI 主题：Carbon（mrjoechen/luci-theme-carbon，替代 argon）
+#   仓库根目录即标准 OpenWrt 包（Makefile 在根），直接克隆到 package/custom
+# ---------------------------------------------------------
+if ! clone https://github.com/mrjoechen/luci-theme-carbon.git "$PKG_DIR/luci-theme-carbon" main; then
+  echo "::error::luci-theme-carbon 拉取失败"
+  exit 1
+fi
+if [ ! -f "$PKG_DIR/luci-theme-carbon/Makefile" ]; then
+  echo "::error::luci-theme-carbon 缺少 Makefile"
+  exit 1
+fi
+echo "✅ 已就绪: luci-theme-carbon"
+
+# ---------------------------------------------------------
+# ZMesh：跨厂商 Wi-Fi Mesh 控制端 + 802.11k/v/r 无缝漫游引擎（fxfall/zmesh）
+#   仓库内含 3 个 OpenWrt 包：
+#     - zmesh：zmeshd / zmeshd-ir / zmesh-ctl（主控守护进程与协议翻译器）
+#     - zmesh-backhaul：802.11s 无线回程辅助脚本
+#     - luci-app-zmesh：LuCI 界面与 ucode rpcd 后端
+# ---------------------------------------------------------
+ZMESH_TMP="$(mktemp -d)/zmesh"
+if clone https://github.com/fxfall/zmesh.git "$ZMESH_TMP" main \
+   && [ -f "$ZMESH_TMP/zmesh/Makefile" ] \
+   && [ -f "$ZMESH_TMP/zmesh-backhaul/Makefile" ] \
+   && [ -f "$ZMESH_TMP/luci-app-zmesh/Makefile" ]; then
+  rm -rf "$PKG_DIR/zmesh" "$PKG_DIR/zmesh-backhaul" "$PKG_DIR/luci-app-zmesh"
+  cp -r "$ZMESH_TMP/zmesh" "$PKG_DIR/"
+  cp -r "$ZMESH_TMP/zmesh-backhaul" "$PKG_DIR/"
+  cp -r "$ZMESH_TMP/luci-app-zmesh" "$PKG_DIR/"
+  echo "✅ 已拷贝: zmesh + zmesh-backhaul + luci-app-zmesh"
+else
+  echo "::error::fxfall/zmesh 拉取失败或目录结构变化（缺少 zmesh / zmesh-backhaul / luci-app-zmesh Makefile）"
+  rm -rf "$ZMESH_TMP"
+  exit 1
+fi
+rm -rf "$ZMESH_TMP"
+
+# ---------------------------------------------------------
 # 校验：默认开启的插件必须拉到，否则 defconfig 会静默剔除
 # ---------------------------------------------------------
+if [ ! -f "$PKG_DIR/luci-theme-carbon/Makefile" ] || [ ! -f "$PKG_DIR/zmesh/Makefile" ] \
+   || [ ! -f "$PKG_DIR/luci-app-zmesh/Makefile" ]; then
+  echo "::error::Carbon 主题或 ZMesh 包未就绪"
+  exit 1
+fi
 if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
   if [ "$ADD_ZEROTIER_LUCI" = "true" ] && [ ! -f "$PKG_DIR/luci-app-zerotier/Makefile" ]; then
     echo "::error::luci-app-zerotier 未拉到"

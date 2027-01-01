@@ -39,7 +39,7 @@ luci
 uhttpd
 uhttpd-mod-ubus
 luci-mod-system
-luci-theme-argon
+luci-theme-carbon
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 luci-i18n-package-manager-zh-cn
@@ -51,10 +51,16 @@ ucode-mod-lua
 dnsmasq
 ip-full
 
-# 附加插件（仅 UPnP）
+# 附加插件（UPnP + ZMesh）
 luci-app-upnp
 luci-i18n-upnp-zh-cn
 kmod-nft-bridge
+# ZMesh（跨厂商 Wi-Fi Mesh 控制端 + 802.11k/v/r 漫游引擎）
+zmeshd-ir
+zmeshd
+zmesh-ctl
+zmesh-backhaul
+luci-app-zmesh
 
 # 调试工具（保留：iperf3 / ethtool / curl / htop / socat / conntrack / inet-diag）
 iperf3
@@ -111,6 +117,7 @@ librt
 
 # ---------------------------------------------------------------
 # 防撞车 / 本次已裁剪，必须保持未启用
+!luci-theme-argon
 !tailscale
 !luci-app-tailscale-community
 !luci-app-airoha-npu
