@@ -61,8 +61,7 @@ zmeshd
 zmesh-ctl
 zmesh-backhaul
 luci-app-zmesh
-# EasyTier（去中心化异地组网 / Mesh VPN，含内嵌 Web 控制台）
-easytier
+# EasyTier（仅内嵌 LuCI 插件 + 中文包；核心二进制刷机后从页面上传，不打进固件）
 luci-app-easytier
 luci-i18n-easytier-zh-cn
 
@@ -122,6 +121,7 @@ librt
 # ---------------------------------------------------------------
 # 防撞车 / 本次已裁剪，必须保持未启用
 !luci-theme-argon
+!easytier
 !easytier-noweb
 !tailscale
 !luci-app-tailscale-community
