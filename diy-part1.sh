@@ -429,11 +429,37 @@ fi
 rm -rf "$ZMESH_TMP"
 
 # ---------------------------------------------------------
+# EasyTier：去中心化异地组网 / Mesh VPN（EasyTier/luci-app-easytier）
+#   仓库内含：
+#     - easytier：拉取官方 v2.7.0 预编译 aarch64 二进制（easytier-core/cli/web）
+#     - luci-app-easytier：LuCI 管理界面（VPN -> EasyTier）
+#     - version.mk：上面两个 Makefile 通过 ../version.mk 引用版本号
+#       （缺省回退 2.7.0，这里一并拷到 package/custom 根目录保证一致）
+# ---------------------------------------------------------
+EASYTIER_TMP="$(mktemp -d)/luci-app-easytier"
+if clone https://github.com/EasyTier/luci-app-easytier.git "$EASYTIER_TMP" main \
+   && [ -f "$EASYTIER_TMP/easytier/Makefile" ] \
+   && [ -f "$EASYTIER_TMP/luci-app-easytier/Makefile" ] \
+   && [ -f "$EASYTIER_TMP/version.mk" ]; then
+  rm -rf "$PKG_DIR/easytier" "$PKG_DIR/luci-app-easytier" "$PKG_DIR/version.mk"
+  cp -r "$EASYTIER_TMP/easytier" "$PKG_DIR/"
+  cp -r "$EASYTIER_TMP/luci-app-easytier" "$PKG_DIR/"
+  cp -f "$EASYTIER_TMP/version.mk" "$PKG_DIR/version.mk"
+  echo "✅ 已拷贝: easytier + luci-app-easytier（$(grep '^EASYTIER_VERSION=' "$PKG_DIR/version.mk")）"
+else
+  echo "::error::EasyTier/luci-app-easytier 拉取失败或目录结构变化（缺少 easytier / luci-app-easytier Makefile 或 version.mk）"
+  rm -rf "$EASYTIER_TMP"
+  exit 1
+fi
+rm -rf "$EASYTIER_TMP"
+
+# ---------------------------------------------------------
 # 校验：默认开启的插件必须拉到，否则 defconfig 会静默剔除
 # ---------------------------------------------------------
 if [ ! -f "$PKG_DIR/luci-theme-carbon/Makefile" ] || [ ! -f "$PKG_DIR/zmesh/Makefile" ] \
-   || [ ! -f "$PKG_DIR/luci-app-zmesh/Makefile" ]; then
-  echo "::error::Carbon 主题或 ZMesh 包未就绪"
+   || [ ! -f "$PKG_DIR/luci-app-zmesh/Makefile" ] \
+   || [ ! -f "$PKG_DIR/easytier/Makefile" ] || [ ! -f "$PKG_DIR/luci-app-easytier/Makefile" ]; then
+  echo "::error::Carbon 主题、ZMesh 或 EasyTier 包未就绪"
   exit 1
 fi
 if [ "$USES_IMMORTAL_LUCI" != "true" ]; then
