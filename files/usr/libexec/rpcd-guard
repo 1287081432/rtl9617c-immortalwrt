@@ -1,0 +1,45 @@
+#!/bin/sh
+# rpcd 内存守护（1287081432 定制）
+#
+# 背景：rpcd 正常情况下 VmRSS 只有几 MB，但遇到 ubus session 累积、
+# luci/ucode 插件处理大体积 RPC（连接跟踪、进程列表、客户端流量统计等）
+# 或 ucode fd 泄漏时，RSS 可能涨到几十 MB 甚至更高。
+# 本脚本每 INTERVAL 秒采样一次 rpcd 的 VmRSS，连续 2 次超过 LIMIT_KB
+# 就重启 rpcd 释放内存（会自动清掉旧的 ubus session，LuCI 需重新登录）。
+#
+# 阈值可自行调整：LIMIT_KB=32768 即 32 MiB；INTERVAL=20 即 20 秒。
+
+LIMIT_KB=32768
+INTERVAL=20
+LOG_TAG=rpcd-guard
+
+high=0
+
+log() {
+	logger -t "$LOG_TAG" "$@"
+}
+
+while :; do
+	sleep "$INTERVAL"
+
+	rss=0
+	for f in /proc/[0-9]*/comm; do
+		[ -r "$f" ] || continue
+		[ "$(cat "$f" 2>/dev/null)" = "rpcd" ] || continue
+		p="${f%/comm}"
+		r="$(awk '/^VmRSS:/{print $2}' "$p/status" 2>/dev/null)"
+		[ -n "$r" ] && rss=$((rss + r))
+	done
+
+	if [ "$rss" -gt "$LIMIT_KB" ]; then
+		high=$((high + 1))
+		log "rpcd RSS ${rss} kB > ${LIMIT_KB} kB (${high}/2)"
+		if [ "$high" -ge 2 ]; then
+			log "restart rpcd to release ${rss} kB"
+			/etc/init.d/rpcd restart >/dev/null 2>&1
+			high=0
+		fi
+	else
+		high=0
+	fi
+done

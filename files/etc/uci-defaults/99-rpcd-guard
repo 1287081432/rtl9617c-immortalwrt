@@ -1,0 +1,9 @@
+#!/bin/sh
+# 首次开机自动启用 rpcd 内存守护（1287081432 定制）
+
+[ -x /etc/init.d/rpcd-guard ] && {
+	/etc/init.d/rpcd-guard enable 2>/dev/null
+	/etc/init.d/rpcd-guard start 2>/dev/null
+}
+
+exit 0

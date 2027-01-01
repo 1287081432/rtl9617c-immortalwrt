@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# rpcd 内存守护服务：监控 rpcd RSS，超阈值自动重启（1287081432 定制）
+
+USE_PROCD=1
+START=99
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/libexec/rpcd-guard
+	procd_set_param respawn 3600 5 0
+	procd_close_instance
+}
